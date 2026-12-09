@@ -336,9 +336,9 @@ fn report(app: &AppHandle, status: HandoverStatus) {
     // app has no Start Menu identity, and then the tooltip is all there is.
     if let Some(tray) = app.tray_by_id("main") {
         let _ = tray.set_tooltip(Some(match &status {
-            HandoverStatus::Started { name } => format!("BamDude Bridge — sending {name}…"),
-            HandoverStatus::Succeeded { name } => format!("BamDude Bridge — sent {name}"),
-            HandoverStatus::Failed { name, .. } => format!("BamDude Bridge — {name} FAILED"),
+            HandoverStatus::Started { name } => format!("BamDude Bridge – sending {name}…"),
+            HandoverStatus::Succeeded { name } => format!("BamDude Bridge – sent {name}"),
+            HandoverStatus::Failed { name, .. } => format!("BamDude Bridge – {name} FAILED"),
         }));
     }
 

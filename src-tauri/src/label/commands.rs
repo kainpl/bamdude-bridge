@@ -38,7 +38,7 @@ pub struct PortsResult {
 pub fn label_list_ports() -> PortsResult {
     PortsResult {
         ports: list_ports(),
-        note: "Close the NIIMBOT desktop app before connecting — it holds the port exclusively.",
+        note: "Close the NIIMBOT desktop app before connecting – it holds the port exclusively.",
     }
 }
 
@@ -97,7 +97,7 @@ fn explain(error: impl std::fmt::Display) -> String {
     let text = error.to_string();
     if text.contains("Access is denied") {
         return format!(
-            "{text}\n\nSomething else already has this port — usually the NIIMBOT desktop app. \
+            "{text}\n\nSomething else already has this port – usually the NIIMBOT desktop app. \
              Close it and try again."
         );
     }

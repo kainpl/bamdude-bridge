@@ -205,7 +205,7 @@ export function App() {
           <strong>Running as administrator</strong>
           <br />
           BambuStudio cannot hand files to an elevated app, so anything you send from the slicer
-          will quietly do nothing. Quit from the tray and start Bridge normally — registering asks
+          will quietly do nothing. Quit from the tray and start Bridge normally – registering asks
           for administrator rights on its own, only when it needs them.
         </section>
       )}
@@ -313,7 +313,7 @@ export function App() {
           <section className="panel">
             <h2>Receiving files from BambuStudio</h2>
             <small>
-              Only available on Windows — Bambu never implemented the hand-off on any other system.
+              Only available on Windows – Bambu never implemented the hand-off on any other system.
             </small>
           </section>
         ))}
@@ -381,7 +381,7 @@ function ReceiverSection({
         <li className={autostart ? "ok" : undefined}>
           {autostart
             ? "Starts with Windows, straight to the tray."
-            : "Does not start with Windows — the first plate after a reboot waits for a cold start."}
+            : "Does not start with Windows – the first plate after a reboot waits for a cold start."}
         </li>
       </ul>
 
@@ -395,7 +395,7 @@ function ReceiverSection({
             <>
               <br />
               It is installed for every user on this machine. Bridge registers for your account only,
-              which takes precedence — removing Bridge later hands the files back.
+              which takes precedence – removing Bridge later hands the files back.
             </>
           )}
           <label className="confirm">
@@ -519,7 +519,7 @@ function LabelPrinterSection({
               <option value="">Choose a port…</option>
               {ports?.ports.map((port) => (
                 <option key={port.name} value={port.name}>
-                  {port.name} — {port.description}
+                  {port.name} – {port.description}
                   {port.usb ? "" : " (not USB)"}
                 </option>
               ))}
@@ -599,13 +599,13 @@ function PollerFacts() {
         <li className={status.last_contact ? "ok" : undefined}>
           {status.last_outcome ??
             (status.idle
-              ? "Waiting — fill in the server and key on the Files tab, and pick a port above."
+              ? "Waiting – fill in the server and key on the Files tab, and pick a port above."
               : "Starting up…")}
         </li>
       </ul>
       <small>
         Find this id under Settings → Label printers in BamDude and switch it on. Until somebody
-        does, this machine is listed but gets no work — which is deliberate: signing in proves the
+        does, this machine is listed but gets no work – which is deliberate: signing in proves the
         app is ours, not that this printer should be given your labels.
       </small>
     </div>
@@ -689,7 +689,7 @@ function UpdateSection({ onAvailable }: { onAvailable: (ready: boolean) => void 
       {state?.available && (
         <div className="update">
           <p>
-            <strong>{state.version}</strong> is available — you have {state.current_version}.
+            <strong>{state.version}</strong> is available – you have {state.current_version}.
           </p>
           {state.notes && <pre className="notes">{state.notes}</pre>}
           <div className="row">
@@ -699,7 +699,7 @@ function UpdateSection({ onAvailable }: { onAvailable: (ready: boolean) => void 
           </div>
           <small>
             {state.portable
-              ? "This is a portable copy: the new version replaces this file and starts itself. The folder has to be writable — a copy inside Program Files will refuse rather than half-apply."
+              ? "This is a portable copy: the new version replaces this file and starts itself. The folder has to be writable – a copy inside Program Files will refuse rather than half-apply."
               : "The installer runs with a progress bar and asks nothing. BamDude Bridge closes and comes back on the new version."}
           </small>
         </div>
@@ -718,7 +718,7 @@ function PrinterFacts({ snapshot }: { snapshot: PrinterSnapshot }) {
       <ul className="state">
         <li className={snapshot.supported ? "ok" : undefined}>
           {snapshot.model_name
-            ? `${snapshot.model_name} — ${snapshot.dpi} dpi, ${snapshot.printhead_pixels} dots across, density ${snapshot.density_min}–${snapshot.density_max}.`
+            ? `${snapshot.model_name} – ${snapshot.dpi} dpi, ${snapshot.printhead_pixels} dots across, density ${snapshot.density_min}–${snapshot.density_max}.`
             : snapshot.model_id !== null
               ? `The printer reports model ${snapshot.model_id}, which this app cannot print on yet.`
               : "The printer did not say what model it is."}
@@ -751,7 +751,7 @@ function PrinterFacts({ snapshot }: { snapshot: PrinterSnapshot }) {
           {/* Said out loud because it is the question everyone asks next, and
               the honest answer is that the printer genuinely does not know. */}
           <small>
-            The cassette does not report its size in millimetres — no Niimbot tag does. BamDude
+            The cassette does not report its size in millimetres – no Niimbot tag does. BamDude
             resolves that from the barcode above, and asks you once for a size it has not seen.
           </small>
         </div>

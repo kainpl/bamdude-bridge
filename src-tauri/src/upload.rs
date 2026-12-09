@@ -22,7 +22,7 @@ const SLICED_3MF_SUFFIX: &str = ".gcode.3mf";
 
 #[derive(Debug, thiserror::Error)]
 pub enum UploadError {
-    #[error("BamDude Bridge is not configured yet — open it and set a server and API key")]
+    #[error("BamDude Bridge is not configured yet – open it and set a server and API key")]
     NotConfigured,
 
     #[error("cannot read settings: {0}")]

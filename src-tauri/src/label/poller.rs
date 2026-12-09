@@ -318,7 +318,7 @@ async fn tick(client: &reqwest::Client, settings: &Settings) -> Next {
     if status == reqwest::StatusCode::NO_CONTENT {
         set_status(|s| {
             s.last_contact = Some(stamp());
-            s.last_outcome = Some(String::from("Connected — nothing queued."));
+            s.last_outcome = Some(String::from("Connected – nothing queued."));
         });
         return Next::After(wait);
     }

@@ -86,7 +86,7 @@ pub enum RegistryError {
     #[error("cannot determine this executable's own path: {0}")]
     NoExePath(String),
 
-    #[error("access denied — writing this key needs an elevated process")]
+    #[error("access denied – writing this key needs an elevated process")]
     AccessDenied,
 
     #[error("registry error: {0}")]

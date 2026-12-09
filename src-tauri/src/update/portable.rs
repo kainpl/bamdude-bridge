@@ -236,7 +236,7 @@ pub fn apply(archive: &[u8], version: &Version) -> Result<(), String> {
     let current_exe =
         std::env::current_exe().map_err(|error| format!("cannot locate myself: {error}"))?;
     let dir = marker_dir().ok_or_else(|| {
-        format!("this is not a portable copy — {MARKER_NAME} is not beside the executable")
+        format!("this is not a portable copy – {MARKER_NAME} is not beside the executable")
     })?;
 
     let stamp = SystemTime::now()

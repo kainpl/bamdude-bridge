@@ -68,7 +68,7 @@ pub enum ParseError {
     #[error("required parameter `{0}` is missing")]
     MissingParameter(&'static str),
 
-    #[error("parameters are out of order — `name` precedes `path`")]
+    #[error("parameters are out of order – `name` precedes `path`")]
     ParametersOutOfOrder,
 
     #[error("parameter `{0}` is not valid UTF-8 once decoded")]

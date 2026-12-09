@@ -200,7 +200,7 @@ pub async fn test_connection(settings: Settings) -> Result<String, String> {
 
         return if response.status().is_success() {
             Ok(String::from(
-                "Server is reachable — but no API key is set yet.",
+                "Server is reachable – but no API key is set yet.",
             ))
         } else {
             Err(format!("Server answered {}", response.status()))
@@ -233,7 +233,7 @@ pub async fn test_connection(settings: Settings) -> Result<String, String> {
         // Success would mean the impossible id was real and we just started a
         // scan. Permission is proven, but say so plainly.
         status if status.is_success() => Ok(String::from(
-            "Connected, and the key can write — though the probe hit a real folder, which it \
+            "Connected, and the key can write – though the probe hit a real folder, which it \
              should never do. Worth reporting.",
         )),
         status => Err(format!("Server answered {status}")),
