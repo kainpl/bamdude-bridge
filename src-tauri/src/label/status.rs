@@ -73,7 +73,7 @@ pub struct PrinterSnapshot {
 }
 
 impl PrinterSnapshot {
-    fn empty() -> Self {
+    pub(super) fn empty() -> Self {
         Self {
             model_id: None,
             model_name: None,

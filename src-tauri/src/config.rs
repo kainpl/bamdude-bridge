@@ -1,5 +1,6 @@
 //! Where the bridge is pointed and what it authenticates with.
 
+use crate::server;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
@@ -25,10 +26,10 @@ pub struct Settings {
     /// nothing without the description beside it.
     pub label_port: String,
 
-    /// API key (`bd_…`; one issued before BamDude changed the prefix is `bb_…`)
-    /// carrying the two permissions the bridge uses: "Manage Library" for the
-    /// plates it receives, and "Print labels on a desk printer" for the label
-    /// queue it polls.
+    /// API key (`bd_…`; a key issued before BamDude 0.7.4, `bb_…` ones included,
+    /// was retired by that upgrade and has to be issued again) carrying the two
+    /// permissions the bridge uses: "Manage Library" for the plates it receives,
+    /// and "Print labels on a desk printer" for the label queue it polls.
     ///
     /// ⚠️ **Stored in plaintext in the config file today.** The right home on
     /// Windows is the Credential Manager, and moving it there is a change of
@@ -192,7 +193,7 @@ pub async fn test_connection(settings: Settings) -> Result<String, String> {
     // No key yet: the address is still worth checking on its own, and the
     // unauthenticated probe is the only thing that can check it.
     if settings.api_key.trim().is_empty() {
-        let response = reqwest::Client::new()
+        let response = server::client()
             .get(settings.endpoint(HEALTH_PATH))
             .send()
             .await
@@ -207,7 +208,7 @@ pub async fn test_connection(settings: Settings) -> Result<String, String> {
         };
     }
 
-    let response = reqwest::Client::new()
+    let response = server::client()
         .post(settings.endpoint(WRITE_PROBE_PATH))
         .header("X-API-Key", &settings.api_key)
         .send()
@@ -222,13 +223,14 @@ pub async fn test_connection(settings: Settings) -> Result<String, String> {
             "Connected. This key can add files to the library.",
         )),
         reqwest::StatusCode::UNAUTHORIZED => Err(String::from(
-            "The server is there, but this API key is not valid.",
+            "The server is there, but this API key is not valid. A key issued before BamDude 0.7.4 \
+             has to be created again.",
         )),
         // The server names the scope it wanted, so quote it rather than
         // paraphrasing — the message is the fix.
         reqwest::StatusCode::FORBIDDEN => Err(format!(
-            "The key is valid but not allowed to add files to the library. {}",
-            server_detail(response).await.unwrap_or_default()
+            "The key is valid but not allowed to add files to the library{}",
+            server::refusal_suffix(response).await
         )),
         // Success would mean the impossible id was real and we just started a
         // scan. Permission is proven, but say so plainly.
@@ -236,17 +238,11 @@ pub async fn test_connection(settings: Settings) -> Result<String, String> {
             "Connected, and the key can write – though the probe hit a real folder, which it \
              should never do. Worth reporting.",
         )),
-        status => Err(format!("Server answered {status}")),
+        status => Err(format!(
+            "Server answered {status}{}",
+            server::refusal_suffix(response).await
+        )),
     }
-}
-
-async fn server_detail(response: reqwest::Response) -> Option<String> {
-    let body = response.text().await.ok()?;
-    let parsed: serde_json::Value = serde_json::from_str(&body).ok()?;
-    parsed
-        .get("detail")?
-        .as_str()
-        .map(|detail| format!("Server says: {detail}"))
 }
 
 #[cfg(test)]

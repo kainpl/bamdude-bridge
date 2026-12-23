@@ -26,13 +26,20 @@ pub struct PrintOptions {
     pub density: u8,
     /// `1` is `WithGaps`, the default for most label rolls.
     pub label_type: u8,
-    pub total_pages: u16,
-    /// Copies of this one page.
+    /// Copies of the one label a job is.
+    ///
+    /// ⚠️ **Also the job's page count.** The printer counts every copy as a page
+    /// of the job, and the reference refuses a quantity above `totalPages`.
+    /// This was a field of its own that nobody set: the printer was told "one
+    /// page, five copies", and we ended the job after the first. One number
+    /// cannot disagree with itself.
     pub copies: u16,
     /// Print temperature for multicolour media; `0` on ordinary rolls.
     pub color: u8,
     pub packet_timeout: Duration,
     pub status_poll_interval: Duration,
+    /// How long the printer may go **without getting any further** before we
+    /// give up. Not the length of the print: twenty copies take minutes.
     pub status_timeout: Duration,
 }
 
@@ -43,7 +50,6 @@ impl Default for PrintOptions {
         Self {
             density: 3,
             label_type: 1,
-            total_pages: 1,
             copies: 1,
             color: 0,
             packet_timeout: Duration::from_millis(5_000),
@@ -150,7 +156,7 @@ async fn print_b1_body<T: Transport + ?Sized>(
     )
     .await?;
     // printStart7b: total pages, four reserved zero bytes, then page colour.
-    let mut start = opts.total_pages.to_be_bytes().to_vec();
+    let mut start = opts.copies.to_be_bytes().to_vec();
     start.extend_from_slice(&[0, 0, 0, 0]);
     start.push(opts.color);
     expect(
@@ -200,27 +206,34 @@ async fn print_b1_body<T: Transport + ?Sized>(
 }
 
 /// Poll until the printer says it has done as many pages as we asked for.
+///
+/// The clock restarts whenever the printer gets further than it has been, so a
+/// long run is waited out and a wedged printer still is not.
 async fn wait_until_finished<T: Transport + ?Sized>(
     transport: &mut T,
     opts: &PrintOptions,
 ) -> Result<(), PrintError> {
-    let deadline = opts
-        .status_timeout
-        .as_millis()
-        .div_ceil(opts.status_poll_interval.as_millis().max(1));
-    let max_polls = deadline.max(1) as usize;
+    let mut furthest: Option<PrintStatus> = None;
+    let mut moved_at = Instant::now();
 
-    for _ in 0..max_polls {
+    loop {
         let status = read_status(transport, opts).await?;
-        if status.page >= opts.total_pages {
+        if status.page >= opts.copies {
             return Ok(());
+        }
+        if furthest.is_none_or(|seen| status > seen) {
+            furthest = Some(status);
+            moved_at = Instant::now();
+        } else if moved_at.elapsed() >= opts.status_timeout {
+            return Err(PrintError::NeverFinished);
         }
         tokio::time::sleep(opts.status_poll_interval).await;
     }
-    Err(PrintError::NeverFinished)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// ⚠️ The order of the fields is the order of progress: a later page is further
+/// than any percentage of an earlier one. `wait_until_finished` compares them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PrintStatus {
     pub page: u16,
     pub print_progress: u8,
@@ -387,7 +400,7 @@ mod tests {
     async fn print_start_carries_the_page_count_four_zeroes_and_the_colour() {
         let mut t = FakeTransport::answering_status_after(1);
         let opts = PrintOptions {
-            total_pages: 2,
+            copies: 2,
             color: 1,
             ..fast()
         };
@@ -406,6 +419,46 @@ mod tests {
         let mut t = FakeTransport::answering_status_after(3);
         print_b1(&mut t, &tiny_image(), &fast()).await.unwrap();
         assert!(t.status_polls >= 3);
+    }
+
+    #[tokio::test]
+    async fn every_copy_is_a_page_of_the_job_and_is_waited_for() {
+        // The printer reports copies one by one. Ending the job after the first
+        // is what a page count of 1 beside five copies did.
+        let mut t = FakeTransport::printing_page_by_page();
+        let opts = PrintOptions {
+            copies: 5,
+            ..fast()
+        };
+        print_b1(&mut t, &tiny_image(), &opts).await.unwrap();
+
+        let start = t.sent.iter().find(|p| p.command == cmd::PRINT_START);
+        assert_eq!(start.unwrap().data[..2], [0, 5]);
+        assert_eq!(t.status_polls, 5);
+    }
+
+    #[tokio::test]
+    async fn a_long_run_that_keeps_moving_outlasts_the_timeout() {
+        let mut t = FakeTransport::printing_page_by_page();
+        let opts = PrintOptions {
+            copies: 20,
+            status_poll_interval: Duration::from_millis(20),
+            status_timeout: Duration::from_millis(150),
+            ..Default::default()
+        };
+        let started = Instant::now();
+        print_b1(&mut t, &tiny_image(), &opts).await.unwrap();
+        assert!(
+            started.elapsed() > opts.status_timeout,
+            "the run has to be longer than the timeout to prove anything"
+        );
+    }
+
+    #[test]
+    fn a_later_page_is_further_than_any_percentage_of_an_earlier_one() {
+        let end_of_first = parse_status(&[0, 1, 100, 100]).unwrap();
+        let start_of_second = parse_status(&[0, 2, 0, 0]).unwrap();
+        assert!(start_of_second > end_of_first);
     }
 
     #[tokio::test]

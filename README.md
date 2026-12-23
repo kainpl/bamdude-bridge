@@ -24,7 +24,7 @@ What it shows you: which model it is and whether that model is supported, firmwa
 
 ⚠️ **The cassette does not report its size in millimetres.** No Niimbot tag does. Bridge shows you the barcode; turning that into a size is BamDude's job, and it asks you once for a cassette it has not seen. There is deliberately no size field here — a size that can be set in two places becomes two sizes.
 
-Taking jobs from BamDude's queue automatically is not wired up yet; today the role gives you the device, its state and a test print.
+With the role on, Bridge asks BamDude for work on its own: the server draws the label, Bridge prints it and reports back. The printer arrives at the server switched off – somebody has to enable it there, in **Settings → Filament → Marking**, before it is given any labels. The **Label printer** tab shows the installation id to look for and what the last exchange said.
 
 ## How it behaves
 
@@ -47,12 +47,12 @@ Two builds, both doing the same job — registration is a button inside the app,
 
 ## Status
 
-Early. Working end to end on Windows, not yet released, not signed.
+Released for Windows. Not code-signed. Label printing has been run on a Niimbot B1; the other supported models (B21_C2B, D101, D110_M, M2_H, N1) follow the same print flow from their specification and have not been tried on hardware.
 
 ## Requirements
 
 - Windows 10/11 (the BambuStudio integration is Windows-only — Bambu never implemented it for macOS)
-- A reachable BamDude server and an API key with the **Manage Library** and **Print labels on a desk printer** permissions
+- A reachable BamDude server and an API key with the **Manage Library** and **Print labels on a desk printer** permissions. A key made before BamDude 0.7.4 no longer works, whatever its prefix: that upgrade retired them all, so create a new one
 
 ## Building
 

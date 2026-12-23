@@ -7,6 +7,7 @@
 
 use crate::config::{self, Settings};
 use crate::farm_client_url::UploadRequest;
+use crate::server;
 use tauri::AppHandle;
 
 const LIBRARY_UPLOAD_PATH: &str = "/api/v1/library/files";
@@ -83,6 +84,7 @@ async fn read_slicer_file(path: &str) -> Result<Vec<u8>, UploadError> {
 }
 
 async fn post(settings: &Settings, filename: &str, bytes: Vec<u8>) -> Result<(), UploadError> {
+    let client = server::upload_client(bytes.len() as u64);
     let part = reqwest::multipart::Part::bytes(bytes)
         .file_name(filename.to_owned())
         .mime_str("application/octet-stream")
@@ -91,7 +93,7 @@ async fn post(settings: &Settings, filename: &str, bytes: Vec<u8>) -> Result<(),
     let url = settings.endpoint(LIBRARY_UPLOAD_PATH);
     log::info!("POST {url} as {filename:?}");
 
-    let response = reqwest::Client::new()
+    let response = client
         .post(&url)
         .header("X-API-Key", &settings.api_key)
         .multipart(reqwest::multipart::Form::new().part("file", part))
@@ -106,20 +108,11 @@ async fn post(settings: &Settings, filename: &str, bytes: Vec<u8>) -> Result<(),
     }
 
     // The library's rejections are written for a person to read ("unsupported
-    // file type", "folder is read-only"), so pass the body through instead of
+    // file type", "folder is read-only"), so pass the sentence on instead of
     // flattening everything to a status code.
-    let detail = response
-        .text()
-        .await
-        .ok()
-        .map(|body| body.trim().to_owned())
-        .filter(|body| !body.is_empty())
-        .map(|body| format!(": {body}"))
-        .unwrap_or_default();
-
     Err(UploadError::Rejected {
         status: status.as_u16(),
-        detail,
+        detail: server::refusal_suffix(response).await,
     })
 }
 

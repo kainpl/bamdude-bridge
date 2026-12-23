@@ -63,6 +63,9 @@ pub mod mock {
         /// Answer PageEnd with a check-line packet *before* the real reply,
         /// which is what a real B1 does.
         noisy_page_end: bool,
+        /// Counts one more page done at every status poll, the way a printer
+        /// works through copies.
+        page_by_page: bool,
     }
 
     impl FakeTransport {
@@ -76,6 +79,14 @@ pub mod mock {
                 queued: VecDeque::new(),
                 status_error: 0,
                 noisy_page_end: false,
+                page_by_page: false,
+            }
+        }
+
+        pub fn printing_page_by_page() -> Self {
+            Self {
+                page_by_page: true,
+                ..Self::answering_status_after(1)
             }
         }
 
@@ -127,7 +138,9 @@ pub mod mock {
                 cmd::PRINT_END => resp::PRINT_END,
                 cmd::PRINT_STATUS => {
                     self.status_polls += 1;
-                    let page: u16 = if self.status_polls >= self.polls_until_done {
+                    let page: u16 = if self.page_by_page {
+                        (self.status_polls as u16).min(self.pages)
+                    } else if self.status_polls >= self.polls_until_done {
                         self.pages
                     } else {
                         0

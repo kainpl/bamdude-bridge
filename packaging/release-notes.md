@@ -9,5 +9,5 @@ This security update replaces the ZIP library used by both Windows update paths.
 
 ## Other fixes
 
-- The setup hint now uses the current `bd_` API-key prefix. Existing `bb_` keys still work.
+- The setup hint now uses the current `bd_` API-key prefix.
 - The uninstaller explains what choosing to delete application data removes.

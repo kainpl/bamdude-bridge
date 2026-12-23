@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
 use crate::config::{self, Settings};
+use crate::server;
 
 use super::encoder::encode_image;
 use super::models::by_id;
@@ -44,9 +45,13 @@ const MAX_INTERVAL: Duration = Duration::from_secs(600);
 /// what somebody watching expects.
 const UNREACHABLE_INTERVAL: Duration = Duration::from_secs(10);
 
-/// Long enough for a label to feed, short enough that a wedged printer does not
-/// hold the loop forever.
+/// How long the printer may stand still. Long enough for a label to feed, short
+/// enough that a wedged printer does not hold the loop forever.
 const PRINT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The server takes at most this much of an error and answers 422 to more, which
+/// would leave the job looking claimed instead of failed.
+const MAX_ERROR_CHARS: usize = 500;
 
 /// What we tell the server about ourselves and what we can see.
 ///
@@ -58,6 +63,9 @@ struct DeviceReport {
     driver: &'static str,
     model: Option<&'static str>,
     protocol_version: Option<u16>,
+    /// The print head's resolution. The server draws the label, and it can only
+    /// come out the right size if it is drawn at the density it is printed at.
+    dpi: Option<u16>,
     transport: &'static str,
     address: String,
     app_version: String,
@@ -186,6 +194,7 @@ fn build_report(
         driver: "niimbot",
         model: snapshot.and_then(|s| s.model_name),
         protocol_version: snapshot.and_then(|s| s.model_id),
+        dpi: snapshot.and_then(|s| s.dpi),
         transport: "serial",
         address: settings.label_port.clone(),
         app_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -247,6 +256,11 @@ async fn print_handout(port: &str, job: &JobHandout) -> Result<(), String> {
     print_b1(&mut transport, &encoded, &options)
         .await
         .map_err(|error| error.to_string())
+}
+
+/// As much of an error as the server takes.
+fn clip(message: &str) -> String {
+    message.chars().take(MAX_ERROR_CHARS).collect()
 }
 
 async fn report_result(
@@ -334,10 +348,11 @@ async fn tick(client: &reqwest::Client, settings: &Settings) -> Next {
     }
 
     if !status.is_success() {
-        log::warn!("BamDude answered {status} to a poll");
+        let reason = server::refusal_suffix(response).await;
+        log::warn!("BamDude answered {status} to a poll{reason}");
         set_status(|s| {
             s.last_contact = Some(stamp());
-            s.last_outcome = Some(format!("The server answered {status}."));
+            s.last_outcome = Some(format!("The server answered {status}{reason}"));
         });
         return Next::After(wait.max(UNREACHABLE_INTERVAL));
     }
@@ -365,7 +380,7 @@ async fn tick(client: &reqwest::Client, settings: &Settings) -> Next {
             log::warn!("label job {} failed: {message}", job.job_id);
             JobResult {
                 ok: false,
-                error: Some(message.clone()),
+                error: Some(clip(message)),
             }
         }
     };
@@ -394,7 +409,7 @@ async fn tick(client: &reqwest::Client, settings: &Settings) -> Next {
 /// restarting the app — and this loop is the only thing that would have to be
 /// restarted.
 pub async fn run(app: AppHandle, stop: Arc<AtomicBool>) {
-    let client = reqwest::Client::new();
+    let client = server::client();
     log::info!("label poller started");
 
     while !stop.load(Ordering::Relaxed) {
@@ -495,6 +510,29 @@ mod tests {
         assert!(report.paper_state.is_none());
         assert!(report.power_level.is_none());
         assert!(report.cassette.is_none());
+    }
+
+    #[test]
+    fn the_report_carries_the_print_heads_resolution() {
+        // An M2_H is 300 dpi. Drawn for 203, a label comes out a third smaller.
+        let snapshot = PrinterSnapshot {
+            model_id: Some(4608),
+            dpi: Some(300),
+            ..PrinterSnapshot::empty()
+        };
+        let report = build_report(&Settings::default(), true, Some(&snapshot));
+        assert_eq!(report.dpi, Some(300));
+        assert_eq!(
+            build_report(&Settings::default(), false, None).dpi,
+            None,
+            "a printer that did not answer has no resolution to report"
+        );
+    }
+
+    #[test]
+    fn an_error_longer_than_the_server_takes_is_cut_between_characters() {
+        assert_eq!(clip("jammed"), "jammed");
+        assert_eq!(clip(&"ї".repeat(900)).chars().count(), MAX_ERROR_CHARS);
     }
 
     #[test]

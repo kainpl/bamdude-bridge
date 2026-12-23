@@ -26,6 +26,7 @@ pub mod farm_client_url;
 pub mod label;
 #[cfg(windows)]
 pub mod registry;
+pub mod server;
 pub mod tray;
 pub mod update;
 pub mod upload;
