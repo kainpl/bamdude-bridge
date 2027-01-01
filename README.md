@@ -52,7 +52,7 @@ Released for Windows. Not code-signed. Label printing has been run on a Niimbot 
 ## Requirements
 
 - Windows 10/11 (the BambuStudio integration is Windows-only — Bambu never implemented it for macOS)
-- A reachable BamDude server and an API key with the **Manage Library** and **Print labels on a desk printer** permissions. A key made before BamDude 0.7.4 no longer works, whatever its prefix: that upgrade retired them all, so create a new one
+- A reachable BamDude server and an API key. Grant **Print labels on a desk printer** for label printing and **Manage Library** for file uploads. A print-only station needs only the first permission. Grant both for a station that does both. A key made before BamDude 0.7.4 no longer works, whatever its prefix: that upgrade retired them all, so create a new one
 
 ## Building
 

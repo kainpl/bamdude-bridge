@@ -1,6 +1,7 @@
 //! Where the bridge is pointed and what it authenticates with.
 
 use crate::server;
+use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
@@ -155,35 +156,12 @@ pub fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
 /// `can_read_status` — a scope it never uses for anything.
 const HEALTH_PATH: &str = "/health";
 
-/// Probe that answers the only question worth asking: **may this key put a
-/// file in the library?**
-///
-/// It is a scan of a folder id far beyond anything that can exist, on an
-/// endpoint guarded by the same `LIBRARY_UPLOAD` permission an upload needs.
-/// FastAPI resolves that guard *before* the handler runs, so the two outcomes
-/// separate cleanly and nothing is written either way:
-///
-/// | Answer | Meaning |
-/// |---|---|
-/// | 404 | permission granted — the folder simply is not there |
-/// | 403 | key is real but lacks `can_manage_library` |
-/// | 401 | key is not real |
-///
-/// ⚠️ **`/auth/me` cannot replace this.** It validates a key while requiring no
-/// permission — but for an API key it answers with a synthetic admin user
-/// carrying all 111 permissions regardless of the key's actual scopes, so
-/// reading its `permissions` would confidently report access the key does not
-/// have. Verified against a live server before choosing this route.
-///
-/// ⚠️ The id must stay impossible. A real one would start an actual folder
-/// scan, turning a read-only check into work.
+/// The scan guard checks the upload permission before looking up the folder.
+/// Keep this id out of the real folder range. Older servers report every
+/// permission for API keys on /auth/me, so check the actual routes instead.
 const WRITE_PROBE_PATH: &str = "/api/v1/library/folders/2147483647/scan";
 
-/// Checks the address, the key, and — the part that actually matters — whether
-/// that key is allowed to add files to the library.
-///
-/// Anything less is a test that passes and then lets the first real plate fail,
-/// which is precisely the failure this app already had once.
+/// Bridge works with either scope. Check both without uploading or printing.
 #[tauri::command]
 pub async fn test_connection(settings: Settings) -> Result<String, String> {
     if settings.server_url.trim().is_empty() {
@@ -208,46 +186,152 @@ pub async fn test_connection(settings: Settings) -> Result<String, String> {
         };
     }
 
-    let response = server::client()
+    let client = server::client();
+    let response = client
         .post(settings.endpoint(WRITE_PROBE_PATH))
         .header("X-API-Key", &settings.api_key)
+        .header("X-BamDude-Language", "en")
         .send()
         .await
         .map_err(|error| format!("Cannot reach the server: {error}"))?;
 
     let status = response.status();
-    match status {
-        // The guard let us through and only the folder was missing — which is
-        // the whole point of asking for one that cannot exist.
-        reqwest::StatusCode::NOT_FOUND => Ok(String::from(
-            "Connected. This key can add files to the library.",
-        )),
-        reqwest::StatusCode::UNAUTHORIZED => Err(String::from(
-            "The server is there, but this API key is not valid. A key issued before BamDude 0.7.4 \
-             has to be created again.",
-        )),
-        // The server names the scope it wanted, so quote it rather than
-        // paraphrasing — the message is the fix.
-        reqwest::StatusCode::FORBIDDEN => Err(format!(
-            "The key is valid but not allowed to add files to the library{}",
-            server::refusal_suffix(response).await
-        )),
-        // Success would mean the impossible id was real and we just started a
-        // scan. Permission is proven, but say so plainly.
-        status if status.is_success() => Ok(String::from(
-            "Connected, and the key can write – though the probe hit a real folder, which it \
+    let detail =
+        server::refusal_message(&response.text().await.unwrap_or_default()).unwrap_or_default();
+    let uploads =
+        match status {
+            StatusCode::UNAUTHORIZED => return Err(INVALID_KEY.into()),
+            StatusCode::FORBIDDEN => false,
+            StatusCode::NOT_FOUND
+                if matches!(detail.as_str(), "Folder not found" | "Теку не знайдено") =>
+            {
+                true
+            }
+            status if status.is_success() => return Ok(String::from(
+                "Connected, and the key can write – though the probe hit a real folder, which it \
              should never do. Worth reporting.",
-        )),
-        status => Err(format!(
-            "Server answered {status}{}",
-            server::refusal_suffix(response).await
-        )),
+            )),
+            status if detail.is_empty() => return Err(format!("Server answered {status}")),
+            status => return Err(format!("Server answered {status}: {detail}")),
+        };
+
+    // The preview uses the print scope but never enqueues a job or adopts a device.
+    let preview = client
+        .post(settings.endpoint("/api/v1/label-jobs/preview"))
+        .header("X-API-Key", &settings.api_key)
+        .header("X-BamDude-Language", "en")
+        .json(&serde_json::json!({"device_id": -1, "spool": {"id": -1}}))
+        .send()
+        .await;
+    let response = match preview {
+        Ok(response) => response,
+        Err(_) if uploads => {
+            return Ok("Connected for library uploads. Could not check label printing.".into())
+        }
+        Err(error) => return Err(format!("Cannot verify label printing: {error}")),
+    };
+    let status = response.status();
+    let detail =
+        server::refusal_message(&response.text().await.unwrap_or_default()).unwrap_or_default();
+    connection_message(uploads, status, &detail)
+}
+
+const INVALID_KEY: &str = "The server is there, but this API key is not valid. A key issued before BamDude 0.7.4 has to be created again.";
+
+// Only the specific missing device proves access. A proxy or an old server may
+// answer 404 for the route itself.
+fn connection_message(uploads: bool, status: StatusCode, detail: &str) -> Result<String, String> {
+    let reason = match (status, detail) {
+        (
+            StatusCode::NOT_FOUND,
+            "Label device -1 not found" | "Пристрій етикеток -1 не знайдено",
+        ) => {
+            return Ok(if uploads {
+                "Connected for library uploads and label printing."
+            } else {
+                "Connected for label printing only. Library uploads are disabled."
+            }
+            .into());
+        }
+        (StatusCode::UNAUTHORIZED, _) => return Err(INVALID_KEY.into()),
+        (StatusCode::FORBIDDEN, _) => "This key cannot print labels.",
+        (StatusCode::CONFLICT, "device_labels_disabled") => {
+            "Enable device labels in BamDude to print."
+        }
+        (StatusCode::NOT_FOUND, _) => "The server does not offer label preview.",
+        _ => "Could not verify label printing.",
+    };
+    if uploads {
+        Ok(format!("Connected for library uploads. {reason}"))
+    } else {
+        Err(format!("This key cannot upload to the library. {reason}"))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn connection_reports_exactly_what_the_key_can_do() {
+        let missing = "Label device -1 not found";
+        let check = connection_message;
+        assert_eq!(
+            check(true, StatusCode::NOT_FOUND, missing).unwrap(),
+            "Connected for library uploads and label printing."
+        );
+        assert_eq!(
+            check(false, StatusCode::NOT_FOUND, missing).unwrap(),
+            "Connected for label printing only. Library uploads are disabled."
+        );
+        assert_eq!(
+            check(
+                false,
+                StatusCode::NOT_FOUND,
+                "Пристрій етикеток -1 не знайдено"
+            ),
+            check(false, StatusCode::NOT_FOUND, missing)
+        );
+        assert_eq!(
+            check(true, StatusCode::FORBIDDEN, "").unwrap(),
+            "Connected for library uploads. This key cannot print labels."
+        );
+        assert!(check(false, StatusCode::FORBIDDEN, "").is_err());
+        assert!(check(true, StatusCode::UNAUTHORIZED, "").is_err());
+    }
+
+    #[test]
+    fn a_disabled_subsystem_or_missing_route_does_not_prove_print_access() {
+        for (status, detail, explanation) in [
+            (
+                StatusCode::CONFLICT,
+                "device_labels_disabled",
+                "Enable device labels",
+            ),
+            (
+                StatusCode::NOT_FOUND,
+                "Not Found",
+                "does not offer label preview",
+            ),
+            (
+                StatusCode::NOT_FOUND,
+                "route -1",
+                "does not offer label preview",
+            ),
+            (
+                StatusCode::BAD_GATEWAY,
+                "Label device -1 not found",
+                "Could not verify",
+            ),
+        ] {
+            assert!(connection_message(false, status, detail)
+                .unwrap_err()
+                .contains(explanation));
+            assert!(connection_message(true, status, detail)
+                .unwrap()
+                .contains(explanation));
+        }
+    }
 
     #[test]
     fn endpoint_joins_without_doubling_the_slash() {

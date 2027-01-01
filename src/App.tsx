@@ -237,8 +237,8 @@ export function App() {
             onChange={(event) => setSettings({ ...settings, api_key: event.target.value })}
           />
           <small>
-            Needs two permissions and nothing else: <strong>Manage Library</strong> and{' '}
-            <strong>Print labels on a desk printer</strong>. Create the key in BamDude under
+            For printing, grant <strong>Print labels on a desk printer</strong>. For uploads,
+            grant <strong>Manage Library</strong>. Grant both if you use both. Create the key under
             Settings → API keys.
           </small>
         </label>
