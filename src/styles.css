@@ -140,6 +140,22 @@ button:disabled {
   border-top: 1px solid var(--line);
 }
 
+.queue-header, .queue-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.queue-entry {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.queue-entry small { display: block; margin-top: 4px; color: var(--muted); }
+.queue-entry button { padding: 6px 10px; white-space: nowrap; }
+.queue-entry button + button { margin-top: 6px; }
+
 .panel h2 {
   margin: 0;
   font-size: 0.95rem;

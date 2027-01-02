@@ -46,6 +46,11 @@ pub struct Settings {
     /// anywhere saying why. Empty here means "not generated yet", which
     /// [`ensure_installation_id`] fixes exactly once.
     pub installation_id: String,
+
+    #[cfg(windows)]
+    pub parcel_queues: Vec<crate::label::windows::Selection>,
+    #[cfg(windows)]
+    pub parcel_enabled: bool,
 }
 
 impl Settings {
@@ -138,13 +143,21 @@ pub fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
     // ⚠️ The window never sends an installation id, so a naive save would blank
     // one that already exists and orphan the paired device. Carry it across
     // from what is on disk instead of trusting the form to round-trip it.
-    let mut incoming = settings;
-    if incoming.installation_id.trim().is_empty() {
-        if let Ok(existing) = load(&app) {
-            incoming.installation_id = existing.installation_id;
-        }
-    }
+    #[cfg(windows)]
+    let _lock = crate::label::windows::lock()?;
+    let existing = load_with_identity(&app).map_err(|error| error.to_string())?;
+    let incoming = preserve_local(settings, existing);
     save(&app, &incoming).map_err(|error| error.to_string())
+}
+
+fn preserve_local(mut incoming: Settings, existing: Settings) -> Settings {
+    incoming.installation_id = existing.installation_id;
+    #[cfg(windows)]
+    {
+        incoming.parcel_queues = existing.parcel_queues;
+        incoming.parcel_enabled = existing.parcel_enabled;
+    }
+    incoming
 }
 
 /// Liveness probe. Unauthenticated, and at the ROOT — not under `/api/v1`.
@@ -372,6 +385,27 @@ mod tests {
     #[test]
     fn an_installation_id_is_absent_until_something_mints_one() {
         assert!(Settings::default().installation_id.is_empty());
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn saving_the_server_form_keeps_paired_windows_queues() {
+        let old = Settings {
+            installation_id: "desktop".into(),
+            parcel_enabled: true,
+            parcel_queues: vec![crate::label::windows::Selection {
+                queue: Default::default(),
+                sheet: "101".into(),
+                slot: "a".repeat(24),
+            }],
+            ..Default::default()
+        };
+        let form: Settings = serde_json::from_str(r#"{"server_url":"https://server"}"#).unwrap();
+        let saved = preserve_local(form, old);
+        assert_eq!(saved.server_url, "https://server");
+        assert_eq!(saved.installation_id, "desktop");
+        assert!(saved.parcel_enabled);
+        assert_eq!(saved.parcel_queues[0].slot, "a".repeat(24));
     }
 
     #[test]

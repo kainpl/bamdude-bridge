@@ -15,6 +15,25 @@ const MENU_QUIT: &str = "quit";
 pub fn build(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let open = MenuItem::with_id(app, MENU_OPEN, "Open BamDude Bridge", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, MENU_QUIT, "Quit", true, None::<&str>)?;
+    #[cfg(windows)]
+    let menu = {
+        let start = MenuItem::with_id(
+            app,
+            "parcel-start",
+            "Start parcel printers",
+            true,
+            None::<&str>,
+        )?;
+        let stop = MenuItem::with_id(
+            app,
+            "parcel-stop",
+            "Stop parcel printers",
+            true,
+            None::<&str>,
+        )?;
+        Menu::with_items(app, &[&open, &start, &stop, &quit])?
+    };
+    #[cfg(not(windows))]
     let menu = Menu::with_items(app, &[&open, &quit])?;
 
     // ⚠️ Its OWN icon, not the window's, and deliberately the dark PLATE.
@@ -43,6 +62,16 @@ pub fn build(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             MENU_OPEN => crate::show_settings(app),
+            #[cfg(windows)]
+            "parcel-start" | "parcel-stop" => {
+                if let Err(error) = crate::label::windows::parcel_enable(
+                    app.clone(),
+                    event.id().as_ref() == "parcel-start",
+                ) {
+                    log::warn!("Parcel printers: {error}");
+                    crate::show_settings(app);
+                }
+            }
             // ⚠️ The only real exit. Everything else hides.
             MENU_QUIT => app.exit(0),
             _ => {}

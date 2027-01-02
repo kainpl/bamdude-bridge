@@ -99,6 +99,9 @@ sha2 = "0.10"
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]
+# Native spooler discovery and one GDI document per parcel job.
+windows = { version = "0.62.2", features = ["Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Storage_Xps"] }
+
 # Registry access for the two keys that make BambuStudio offer the button and
 # make Windows route the URL back to us.
 winreg = "0.52"

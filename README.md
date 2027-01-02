@@ -16,6 +16,8 @@ BambuStudio can hand a sliced plate to a farm-management app. On Windows it deci
 
 ### Reaches hardware the server cannot
 
+For parcel labels, choose installed Windows print queues under **Label printer → Windows parcel printers**. Each queue needs its own approval in BamDude. The [Windows parcel guide](docs/windows-parcel-queues.md) explains paper formats, status messages and recovery. This requires a server with Windows parcel queue support.
+
 Niimbot label printers over USB. Switch the role on in the settings window, pick the port, and Bridge will read the printer and print a test label. It is **off unless you turn it on** — a Bridge installed only to catch plates from the slicer never opens a serial port, and someone without a label printer is never asked about one.
 
 What it shows you: which model it is and whether that model is supported, firmware and serial, whether paper is loaded, and what the cassette tag says — barcode, consumable type, how much is used.

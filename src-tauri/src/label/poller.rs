@@ -28,7 +28,7 @@ use super::serial::SerialTransport;
 use super::status::{read_snapshot, PrinterSnapshot};
 use super::task::{print_b1, select_task, PrintOptions};
 
-const POLL_PATH: &str = "/api/v1/label-devices/poll";
+pub(super) const POLL_PATH: &str = "/api/v1/label-devices/poll";
 const RESULT_PATH: &str = "/api/v1/label-devices/jobs";
 
 /// Used when the server says nothing. It always does say something, so this is
@@ -43,7 +43,7 @@ const MAX_INTERVAL: Duration = Duration::from_secs(600);
 /// How long to wait after a network failure. Deliberately not exponential: the
 /// common case is a server being restarted, and coming back in ten seconds is
 /// what somebody watching expects.
-const UNREACHABLE_INTERVAL: Duration = Duration::from_secs(10);
+pub(super) const UNREACHABLE_INTERVAL: Duration = Duration::from_secs(10);
 
 /// How long the printer may stand still. Long enough for a label to feed, short
 /// enough that a wedged printer does not hold the loop forever.
@@ -58,46 +58,46 @@ const MAX_ERROR_CHARS: usize = 500;
 /// ⚠️ No `enabled` and no `name`. Those belong to the person adopting this
 /// device; a bridge that could set them would be adopting itself.
 #[derive(Debug, Serialize)]
-struct DeviceReport {
-    installation_id: String,
-    driver: &'static str,
-    model: Option<&'static str>,
-    protocol_version: Option<u16>,
+pub(super) struct DeviceReport {
+    pub(super) installation_id: String,
+    pub(super) driver: &'static str,
+    pub(super) model: Option<String>,
+    pub(super) protocol_version: Option<u16>,
     /// The print head's resolution. The server draws the label, and it can only
     /// come out the right size if it is drawn at the density it is printed at.
-    dpi: Option<u16>,
-    transport: &'static str,
-    address: String,
-    app_version: String,
-    paper_state: Option<u8>,
-    power_level: Option<u8>,
-    printer_reachable: bool,
-    cassette: Option<CassetteReport>,
+    pub(super) dpi: Option<u16>,
+    pub(super) transport: &'static str,
+    pub(super) address: String,
+    pub(super) app_version: String,
+    pub(super) paper_state: Option<u8>,
+    pub(super) power_level: Option<u8>,
+    pub(super) printer_reachable: bool,
+    pub(super) cassette: Option<CassetteReport>,
 }
 
 #[derive(Debug, Serialize)]
-struct CassetteReport {
+pub(super) struct CassetteReport {
     barcode: String,
 }
 
 /// A job the server has just handed us. It is ours now — nobody else will get
 /// it — so failing to report on it strands it until the server's sweep.
 #[derive(Debug, Deserialize)]
-struct JobHandout {
-    job_id: i64,
-    image_png: String,
+pub(super) struct JobHandout {
+    pub(super) job_id: i64,
+    pub(super) image_png: String,
     #[allow(dead_code)]
-    width_px: u32,
+    pub(super) width_px: u32,
     #[allow(dead_code)]
-    height_px: u32,
-    copies: u16,
-    density: u8,
+    pub(super) height_px: u32,
+    pub(super) copies: u16,
+    pub(super) density: u8,
 }
 
 #[derive(Debug, Serialize)]
-struct JobResult {
-    ok: bool,
-    error: Option<String>,
+pub(super) struct JobResult {
+    pub(super) ok: bool,
+    pub(super) error: Option<String>,
 }
 
 /// What the window shows about the loop.
@@ -155,7 +155,7 @@ enum Next {
 /// ⚠️ Clamped at both ends. `0` is a real and useful answer — "there is more,
 /// come straight back" — but an unbounded value from a confused server would
 /// park the bridge indefinitely, and a garbage one must not crash the loop.
-fn interval_from_header(value: Option<&str>) -> Duration {
+pub(super) fn interval_from_header(value: Option<&str>) -> Duration {
     match value.and_then(|raw| raw.trim().parse::<u64>().ok()) {
         Some(seconds) => Duration::from_secs(seconds).min(MAX_INTERVAL),
         None => FALLBACK_INTERVAL,
@@ -192,7 +192,7 @@ fn build_report(
     DeviceReport {
         installation_id: settings.installation_id.clone(),
         driver: "niimbot",
-        model: snapshot.and_then(|s| s.model_name),
+        model: snapshot.and_then(|s| s.model_name).map(str::to_owned),
         protocol_version: snapshot.and_then(|s| s.model_id),
         dpi: snapshot.and_then(|s| s.dpi),
         transport: "serial",
@@ -259,39 +259,28 @@ async fn print_handout(port: &str, job: &JobHandout) -> Result<(), String> {
 }
 
 /// As much of an error as the server takes.
-fn clip(message: &str) -> String {
+pub(super) fn clip(message: &str) -> String {
     message.chars().take(MAX_ERROR_CHARS).collect()
 }
 
-async fn report_result(
+pub(super) async fn report_result(
     client: &reqwest::Client,
     settings: &Settings,
     job_id: i64,
     result: JobResult,
-) {
+) -> reqwest::Result<reqwest::Response> {
     let url = format!(
         "{}/{}/result?installation_id={}",
         settings.endpoint(RESULT_PATH),
         job_id,
         urlencode(&settings.installation_id)
     );
-    match client
+    client
         .post(&url)
         .header("X-API-Key", &settings.api_key)
         .json(&result)
         .send()
         .await
-    {
-        Ok(response) if response.status().is_success() => {}
-        // ⚠️ Logged and dropped, never retried in place. The server's sweep will
-        // requeue a job nobody reported on, and a bridge that blocked its loop
-        // retrying one result would stop printing everything behind it.
-        Ok(response) => log::warn!(
-            "server answered {} to the result for job {job_id}",
-            response.status()
-        ),
-        Err(error) => log::warn!("could not report on job {job_id}: {error}"),
-    }
 }
 
 fn urlencode(value: &str) -> String {
@@ -391,7 +380,18 @@ async fn tick(client: &reqwest::Client, settings: &Settings) -> Next {
             Err(message) => format!("Job {} failed: {message}", job.job_id),
         });
     });
-    report_result(client, settings, job.job_id, result).await;
+    let job_id = job.job_id;
+    match report_result(client, settings, job_id, result).await {
+        Ok(response) if response.status().is_success() => {}
+        // ⚠️ Logged and dropped, never retried in place. The server's sweep will
+        // requeue a job nobody reported on, and a bridge that blocked its loop
+        // retrying one result would stop printing everything behind it.
+        Ok(response) => log::warn!(
+            "server answered {} to the result for job {job_id}",
+            response.status()
+        ),
+        Err(error) => log::warn!("could not report on job {job_id}: {error}"),
+    }
 
     // ⚠️ A failed job does not earn an immediate retry. The server said "come
     // straight back" because it had more work, and racing back to a printer

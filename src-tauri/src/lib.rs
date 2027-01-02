@@ -157,6 +157,10 @@ pub fn run() {
                     update::last_update_check,
                     last_handover,
                     app_version,
+                    label::windows::parcel_inventory,
+                    label::windows::parcel_state,
+                    label::windows::parcel_select,
+                    label::windows::parcel_enable,
                     registry::registration_status,
                     registry::register_receiver,
                     registry::unregister_receiver,
@@ -194,6 +198,10 @@ pub fn run() {
             // the app has no way to be quit or reopened, so that must fail
             // loudly at startup rather than after a window is hidden.
             tray::build(app.handle())?;
+            #[cfg(windows)]
+            if let Err(error) = label::windows::start(app.handle()) {
+                log::warn!("Parcel queues could not start: {error}");
+            }
 
             // Said once, loudly, at startup — the UI carries the same warning,
             // but a log line survives to be read afterwards by whoever is

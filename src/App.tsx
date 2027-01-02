@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { ParcelPrinters } from "./ParcelPrinters";
 
 interface Settings {
   server_url: string;
@@ -318,6 +319,7 @@ export function App() {
           </section>
         ))}
 
+      {tab === "labels" && <ParcelPrinters />}
       {tab === "labels" && (
         <LabelPrinterSection
           settings={settings}
